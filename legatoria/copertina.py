@@ -94,7 +94,7 @@ def calcola(a):
              "tela o carta 120-160 g"),
         ]
         if a.dorso_cavo:
-            r["pezzi"].append(("Striscia per il tubo", D, 3 * D, "carta kraft 100-120 g"))
+            r["pezzi"].append(("Striscia per il tubo", H, 3 * D, "carta kraft 100-120 g"))
         r["pezzi"].append(("Capitelli (x2)", D, None, "nastro, o cuciti a mano"))
 
         fasce, x = [], 0.0
