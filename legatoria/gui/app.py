@@ -1,9 +1,31 @@
 """Finestra principale: le schede in un'unica applicazione."""
 
+import datetime
+import os
+import sys
 import tkinter as tk
+import traceback
 from tkinter import ttk
 
-from .comuni import leggi_impostazioni, scrivi_impostazioni
+from .comuni import IMPOSTAZIONI, leggi_impostazioni, scrivi_impostazioni
+
+LOG_ERRORI = os.path.join(os.path.dirname(IMPOSTAZIONI), "errori.log")
+
+
+def registra_errore(tipo, valore, tb):
+    """Scrive su stderr e in errori.log un'eccezione sfuggita a una callback di Tk.
+
+    Tk di suo la stampa soltanto su stderr, che lanciando il programma dall'icona
+    non si vede: la finestra continua a funzionare a meta' e non resta traccia.
+    """
+    testo = "".join(traceback.format_exception(tipo, valore, tb))
+    sys.stderr.write(testo)
+    try:
+        os.makedirs(os.path.dirname(LOG_ERRORI), exist_ok=True)
+        with open(LOG_ERRORI, "a", encoding="utf-8") as fh:
+            fh.write("--- %s\n%s\n" % (datetime.datetime.now().isoformat(" ", "seconds"), testo))
+    except OSError:
+        pass
 from .scheda_copertina import SchedaCopertina
 from .scheda_imposizione import SchedaImposizione
 from .scheda_volumi import SchedaVolumi
@@ -21,6 +43,7 @@ except ImportError as e:
 class App:
     def __init__(self, root):
         self.root = root
+        root.report_callback_exception = registra_errore
         root.title("bbt")
         root.minsize(1020, 680)
         self.note = ttk.Notebook(root)

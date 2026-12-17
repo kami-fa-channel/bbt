@@ -104,9 +104,17 @@ class SchedaTasselli(ttk.Frame):
     def _num(self, parent, label, key, default, riga, incr=0.5, width=7, col=0):
         ttk.Label(parent, text=label).grid(row=riga, column=col, sticky="w",
                                            padx=(0, 6), pady=2)
+        # Senza -format Tk arrotonda a una cifra decimale (4,0 + 0,25 diventava 4,2)
+        # e per i passi interi toglie del tutto i decimali (77,9 + 1 diventava 79).
+        if isinstance(default, int) and not isinstance(default, bool):
+            formato = "%.0f"
+        else:
+            decimali = len(("%.6f" % incr).rstrip("0").partition(".")[2])
+            formato = "%%.%df" % max(1, decimali)
         self._senza_rotella(
             ttk.Spinbox(parent, textvariable=self._v(key, default), width=width,
-                        from_=-9999, to=9999, increment=incr, justify="right")
+                        from_=-9999, to=9999, increment=incr, justify="right",
+                        format=formato)
         ).grid(row=riga, column=col + 1, sticky="w", pady=2)
 
     def _chk(self, parent, label, key, default, riga, span=2, col=0):
@@ -718,9 +726,16 @@ class SchedaTasselli(ttk.Frame):
             key = prefisso + f.name
             if key not in self.vars:
                 continue
+            var = self.vars[key]
             try:
-                val = self.vars[key].get()
-            except tk.TclError:
+                if isinstance(var, (tk.DoubleVar, tk.IntVar)):
+                    # testo grezzo: DoubleVar.get() rifiuta "4,5" e il valore
+                    # veniva ignorato senza dire nulla
+                    val = str(self.tk.globalgetvar(str(var))).strip().replace(",", ".")
+                    float(val)
+                else:
+                    val = var.get()
+            except (tk.TclError, ValueError):
                 continue
             cur = getattr(obj, f.name)
             try:
@@ -1136,9 +1151,11 @@ class SchedaTasselli(ttk.Frame):
         if var_auto is None or not var_auto.get():
             return
         self._blocca = True
-        self.vars[prefisso + "x_mm"].set(round(x / mm, 3))
-        self.vars[prefisso + "y_mm"].set(round((ph - y - h) / mm, 3))
-        self._blocca = False
+        try:
+            self.vars[prefisso + "x_mm"].set(round(x / mm, 3))
+            self.vars[prefisso + "y_mm"].set(round((ph - y - h) / mm, 3))
+        finally:
+            self._blocca = False
 
     def _drag_start(self, ev):
         cfg = self.leggi_config()
@@ -1194,14 +1211,16 @@ class SchedaTasselli(ttk.Frame):
         x_mm, y_mm, guide = self._calamita_su(cfg, ev, s, x_mm, y_mm, ph / mm)
         self._guide = guide
         self._blocca = True
-        if self._drag[0] == "tassello":
-            self.vars["t%d_x_mm" % idx].set(x_mm)
-            self.vars["t%d_y_mm" % idx].set(y_mm)
-        else:  # "serie": posizione assoluta di quel solo tassello, quella serie
-            _, k, origine, dx, dy = self._drag
-            self.vars["t%d_serie%d_x_mm" % (origine, k)].set(x_mm)
-            self.vars["t%d_serie%d_y_mm" % (origine, k)].set(y_mm)
-        self._blocca = False
+        try:
+            if self._drag[0] == "tassello":
+                self.vars["t%d_x_mm" % idx].set(x_mm)
+                self.vars["t%d_y_mm" % idx].set(y_mm)
+            else:  # "serie": posizione assoluta di quel solo tassello, quella serie
+                _, k, origine, dx, dy = self._drag
+                self.vars["t%d_serie%d_x_mm" % (origine, k)].set(x_mm)
+                self.vars["t%d_serie%d_y_mm" % (origine, k)].set(y_mm)
+        finally:
+            self._blocca = False
         self._preview()
 
     def _calamita_su(self, cfg, ev, s, x_mm, y_mm, ph_mm):
